@@ -43,13 +43,37 @@ services:
         source: ./secrets/connect
         target: /run/secrets
         read_only: true
-        bind:
-          create_host_path: false
     depends_on:
       radiopaedia-connect:
         condition: service_started
       orthanc:
         condition: service_started
+    restart: "no"
+
+  orthanc-init:
+    image: python:3.14-alpine
+    network_mode: none
+    read_only: true
+    entrypoint: ["python", "-B", "-c"]
+    command:
+      - |
+        import os
+        import secrets
+        from pathlib import Path
+
+        source = Path("/data/orthanc-hostid")
+        try:
+            with source.open("x") as hostid:
+                hostid.write(f"{secrets.randbelow(0xf0000000) + 0x10000000:x}\n")
+        except FileExistsError:
+            pass
+        hostid = source.read_bytes()
+        target = Path("/hostid/hostid")
+        if not target.is_file() or target.read_bytes() != hostid:
+            target.write_bytes(hostid)
+    volumes:
+      - ./data:/data
+      - orthanc_hostid:/hostid
     restart: "no"
 
   orthanc:
@@ -65,7 +89,15 @@ services:
       - ./orthanc.d:/etc/orthanc:ro          # Machine-local Orthanc config (including the timiv modality)
       - ./data/orthanc:/var/lib/orthanc/db   # Orthanc index + DICOM storage
       - ./data/orthanc-export:/export        # Target for REST /export (RestApiWriteToFileSystemEnabled)
-      - ./data/orthanc-hostid:/etc/hostid:ro # Fixed hostid for DICOM UID generation (entrypoint would otherwise write /etc/hostid)
+      - type: volume
+        source: orthanc_hostid
+        target: /etc/hostid
+        read_only: true
+        volume:
+          subpath: hostid
+    depends_on:
+      orthanc-init:
+        condition: service_completed_successfully
     # ORTHANC__FOO_BAR maps to the "FooBar" config key; values are parsed as JSON where possible.
     environment:
       VERBOSE_ENABLED: "true"   # info-level logs to stdout
@@ -133,3 +165,4 @@ configs:
 volumes:
   caddy_data:
   caddy_config:
+  orthanc_hostid:

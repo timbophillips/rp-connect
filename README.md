@@ -40,27 +40,25 @@ flowchart LR
 
 Host networking works natively on Linux. On Docker Desktop 4.34 or later, enable **Settings → Resources → Network → Enable host networking** for Linux containers. Ensure ports `4104`, `4242`, `5000`, `8042`, `8080`, and `8443` are available.
 
+Docker Engine 26.0 or later and Docker Compose 2.26 or later are required for the Orthanc host-ID volume subpath.
+
 > ⚠️ Host networking exposes listeners directly on the host. Orthanc has authentication disabled and remote access enabled. Restrict access to trusted machines with your host firewall, particularly ports `8042`, `5000`, `4104`, and `4242`.
 
 ---
 
 ## 🚀 Quick start
 
-Create the admin password file described in **Browser-free setup with Docker** below **before starting the stack**. The configuration helper runs automatically with `docker compose up`.
+Create the admin password file described in **Browser-free setup with Docker** below **before starting the stack**. The configuration helper runs automatically with `docker compose up` and fails if the password file is missing.
 
 ```bash
-# 1. Create the host folders and a fixed host ID for Orthanc (first time only)
-mkdir -p data/radiopaedia-connect data/orthanc data/orthanc-export orthanc.d
-[ -f data/orthanc-hostid ] || printf '%x\n' $(shuf -i 268435456-4294967295 -n 1) > data/orthanc-hostid
-
-# 2. Start the stack
+# 1. Start the stack
 docker compose up -d
 
-# 3. Check that everything is up
+# 2. Check that everything is up
 docker compose ps
 ```
 
-> ⚠️ Create `data/orthanc-hostid` **before** the first `docker compose up`. If it's missing, Docker creates a *folder* with that name and Orthanc won't start.
+Compose creates missing host directories. An initialization service creates `data/orthanc-hostid` if needed and preserves an existing ID. If an earlier startup created a directory at that path, move or remove that empty directory before starting again.
 
 Then either use the browser-free setup below or open **<https://localhost:8443>** and work through the web setup.
 
@@ -289,7 +287,7 @@ rp-connect/
     └── orthanc-hostid          # fixed host ID used when generating DICOM UIDs
 ```
 
-Caddy's certificates live in the Docker volumes `caddy_data` and `caddy_config`. Keeping them there means your browser keeps trusting the same local certificate authority.
+Caddy's certificates live in the Docker volumes `caddy_data` and `caddy_config`. Keeping them there means your browser keeps trusting the same local certificate authority. The `orthanc_hostid` volume holds a copy of `data/orthanc-hostid` for the container; the initialization service restores it from the host file on startup.
 
 ### 🧳 Backing up
 
@@ -326,5 +324,5 @@ docker compose start
 | Browser warns about the certificate at `https://localhost:8443` | Expected: Caddy issues its own local certificate. Accept it, or trust Caddy's root CA. |
 | C-ECHO from Radiopaedia Connect to Orthanc fails | Use host **`127.0.0.1`**, port **`4242`** (not `8042`), and AE **`ORTHANC`**. Update the existing node in Settings after migrating from bridge networking. |
 | Studies are requested but never arrive in Radiopaedia Connect | The **DICOM SCP AE Title** must be exactly `RCONNECT_SCP`, matching Orthanc's modality entry. Check **Settings → Logs**. |
-| Orthanc keeps restarting | Run `docker logs orthanc`. Make sure `data/orthanc-hostid` is a **file**, not a folder. |
+| Orthanc fails to start | Check `docker compose logs orthanc-init` and `docker logs orthanc`. Make sure `data/orthanc-hostid` is a **file**, not a folder. |
 | A `timiv` (or other local) modality is missing | Check that `orthanc.d/` exists, holds valid JSON and is mounted. Then recreate Orthanc. |
