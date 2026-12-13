@@ -82,6 +82,22 @@ services:
       ORTHANC__REST_API_WRITE_TO_FILE_SYSTEM_ENABLED: "true"
       ORTHANC__DICOM_MODALITIES: |
         { "RCONNECT_SCP": ["RCONNECT_SCP", "localhost", 4104] }
+      # --- Compression & Retroactive Re-encoding ---
+      ORTHANC__INGEST_TRANSCODING: "1.2.840.10008.1.2.4.80"
+      ORTHANC__INGEST_TRANSCODING_OF_UNCOMPRESSED: "true"
+      ORTHANC__INGEST_TRANSCODING_OF_COMPRESSED: "false"
+      ORTHANC__STORAGE_COMPRESSION: "true"
+      HOUSEKEEPER_PLUGIN_ENABLED: "true"
+      ORTHANC__HOUSEKEEPER: |
+        {
+          "Enable": true,
+          "Force": false,
+          "ThrottleDelay": 0,
+          "Triggers": {
+            "StorageCompressionChange": true,
+            "IngestTranscodingChange": true
+          }
+        }
 
   caddy:
     image: caddy:latest
