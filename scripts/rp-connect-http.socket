@@ -1,0 +1,9 @@
+[Unit]
+Description=rp-connect HTTP listener
+
+[Socket]
+ListenStream=80
+Service=rp-connect-proxy@8080.service
+
+[Install]
+WantedBy=sockets.target

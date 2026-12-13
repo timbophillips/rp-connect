@@ -15,8 +15,8 @@ flowchart LR
 
     rp_cloud(["☁️ radiopaedia.org"])
 
-    you -- "https://localhost:8443" --> caddy --> rp
-    you -- "http://localhost:8042" --> orthanc
+    you -- "https://radiopaedia.local" --> caddy --> rp
+    you -- "https://orthanc.local" --> caddy --> orthanc
     pacs -- "C-STORE → :4242" --> orthanc
     rp -- "C-FIND / C-MOVE" --> orthanc
     orthanc -- "C-STORE → :4104" --> rp
@@ -29,8 +29,8 @@ flowchart LR
 
 | What | Address | Notes |
 |---|---|---|
-| **Radiopaedia Connect** (web UI) | **<https://localhost:8443>** | Served by Caddy with its own local certificate. Accept the browser warning the first time. |
-| **Orthanc Explorer 2** (web UI) | **<http://localhost:8042/ui/app/>** | Browse, upload and delete studies. No login. |
+| **Radiopaedia Connect** (web UI) | **<https://radiopaedia.local>** | LAN name; also available at <https://localhost:8443>. |
+| **Orthanc Explorer 2** (web UI) | **<https://orthanc.local/ui/app/>** | Browse, upload and delete studies. No login. |
 | Orthanc classic explorer | <http://localhost:8042/app/explorer.html> | The older UI. |
 | Orthanc REST API | <http://localhost:8042/> | e.g. `/statistics`, `/modalities` |
 | **Orthanc DICOM** | `localhost:4242`, AE **`ORTHANC`** | Send studies here from your PACS or viewer. |
@@ -43,6 +43,62 @@ Host networking works natively on Linux. On Docker Desktop 4.34 or later, enable
 Docker Engine 26.0 or later and Docker Compose 2.26 or later are required for the Orthanc host-ID volume subpath.
 
 > ⚠️ Host networking exposes listeners directly on the host. Orthanc has authentication disabled and remote access enabled. Restrict access to trusted machines with your host firewall, particularly ports `8042`, `5000`, `4104`, and `4242`.
+
+### LAN names and HTTPS
+
+The `.local` names use the host's existing Avahi daemon and are optional; the
+localhost URLs continue to work without them. On Linux with systemd, install
+the following host services from the repository root. They require a working
+Avahi daemon, `/usr/bin/python3` with D-Bus and GObject bindings, `iproute2`,
+and free TCP ports 80 and 443. The socket proxies let rootless Docker use those
+ports without lowering the system-wide privileged-port threshold.
+
+```bash
+mkdir -p "$HOME/.local/share/rp-connect" "$HOME/.config/systemd/user"
+ln -sfn "$(pwd)/scripts/mdns_aliases.py" "$HOME/.local/share/rp-connect/mdns_aliases.py"
+install -m 644 scripts/rp-connect-mdns.service "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now rp-connect-mdns.service
+
+sudo -A install -m 644 scripts/rp-connect-proxy@.service \
+  scripts/rp-connect-http.socket scripts/rp-connect-https.socket /etc/systemd/system/
+sudo -A systemctl daemon-reload
+sudo -A systemctl enable --now rp-connect-http.socket rp-connect-https.socket
+docker compose up -d --no-deps --force-recreate caddy
+```
+
+The user service publishes IPv4 address records on the interface with the
+lowest-metric default IPv4 route and refreshes them when the address changes.
+No static address is needed. It restarts after Avahi or network failures.
+Names must be unique on the LAN. Check
+`systemctl --user status rp-connect-mdns.service` and
+`journalctl --user -u rp-connect-mdns.service`
+if publication fails. The service runs while the user manager is running;
+like rootless Docker, starting it before login requires user lingering to be
+enabled separately. For non-Linux hosts, use their DNS or mDNS configuration
+instead; these host-service instructions do not apply to Docker Desktop.
+These host services remain enabled after `docker compose down`. To stop and
+disable them:
+
+```bash
+systemctl --user disable --now rp-connect-mdns.service
+sudo -A systemctl disable --now rp-connect-http.socket rp-connect-https.socket
+sudo -A systemctl stop rp-connect-proxy@8080.service rp-connect-proxy@8443.service
+```
+
+Clients must support `.local` mDNS on the same network, and the firewall must
+allow UDP 5353 and TCP 80/443 from the intended clients. Caddy issues local
+certificates, not publicly trusted ones. Copy its **root certificate** (not its
+private key) and install it as a trusted CA on each client using that
+platform's instructions:
+
+```bash
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+```
+
+The certificate is public, but keep the `caddy_data` volume and its private
+CA key secure. Trusting this CA allows it to authenticate other names too.
+Proxying Orthanc does not add authentication or close its direct port 8042.
 
 ---
 

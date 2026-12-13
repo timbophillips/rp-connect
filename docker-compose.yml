@@ -148,9 +148,9 @@ configs:
     # Compose interpolates $VARS here; escape a literal $ as $$. Caddy's {placeholders} are untouched.
     content: |
       {
-          # Override standard HTTP/HTTPS listening ports to high ports (>1024)
           http_port 8080
           https_port 8443
+          auto_https disable_redirects
       }
 
       https://localhost:8443 {
@@ -160,6 +160,24 @@ configs:
               header_up X-Forwarded-For {remote}
               header_up X-Forwarded-Proto {scheme}
           }
+      }
+
+      http://localhost:8080 {
+          redir https://localhost:8443{uri} permanent
+      }
+
+      http://radiopaedia.local:8080, http://orthanc.local:8080 {
+          redir https://{host}{uri} permanent
+      }
+
+      https://radiopaedia.local:8443 {
+          tls internal
+          reverse_proxy 127.0.0.1:5000
+      }
+
+      https://orthanc.local:8443 {
+          tls internal
+          reverse_proxy 127.0.0.1:8042
       }
 
 volumes:

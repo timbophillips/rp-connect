@@ -1,0 +1,9 @@
+[Unit]
+Description=rp-connect HTTPS listener
+
+[Socket]
+ListenStream=443
+Service=rp-connect-proxy@8443.service
+
+[Install]
+WantedBy=sockets.target
