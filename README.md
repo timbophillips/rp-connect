@@ -15,8 +15,8 @@ flowchart LR
 
     rp_cloud(["☁️ radiopaedia.org"])
 
-    you -- "https://radiopaedia.local" --> caddy --> rp
-    you -- "https://orthanc.local" --> caddy --> orthanc
+    you -- "https://radiopaedia.localhost:8443" --> caddy --> rp
+    you -- "https://orthanc.localhost:8443" --> caddy --> orthanc
     pacs -- "C-STORE → :4242" --> orthanc
     rp -- "C-FIND / C-MOVE" --> orthanc
     orthanc -- "C-STORE → :4104" --> rp
@@ -29,8 +29,8 @@ flowchart LR
 
 | What | Address | Notes |
 |---|---|---|
-| **Radiopaedia Connect** (web UI) | **<https://radiopaedia.local>** | LAN name; also available at <https://localhost:8443>. |
-| **Orthanc Explorer 2** (web UI) | **<https://orthanc.local/ui/app/>** | Browse, upload and delete studies. No login. |
+| **Radiopaedia Connect** (web UI) | **<https://radiopaedia.localhost:8443>** | Local browser; also available at <https://localhost:8443>. |
+| **Orthanc Explorer 2** (web UI) | **<https://orthanc.localhost:8443/ui/app/>** | Local browser; browse, upload and delete studies. No login. |
 | Orthanc classic explorer | <http://localhost:8042/app/explorer.html> | The older UI. |
 | Orthanc REST API | <http://localhost:8042/> | e.g. `/statistics`, `/modalities` |
 | **Orthanc DICOM** | `localhost:4242`, AE **`ORTHANC`** | Send studies here from your PACS or viewer. |
@@ -44,51 +44,76 @@ Docker Engine 26.0 or later and Docker Compose 2.26 or later are required for th
 
 > ⚠️ Host networking exposes listeners directly on the host. Orthanc has authentication disabled and remote access enabled. Restrict access to trusted machines with your host firewall, particularly ports `8042`, `5000`, `4104`, and `4242`.
 
+### Local browser names
+
+Compose serves `radiopaedia.localhost` and `orthanc.localhost` on port 8443.
+Modern browsers generally resolve these names to the same machine without
+additional name configuration. These URLs are for the machine running Docker,
+not other LAN devices. On Docker Desktop, enable host networking as above.
+HTTPS requires trusting Caddy's local CA as described below.
+When updating an existing stack, recreate Caddy to load the changed inline
+config: `docker compose up -d --no-deps --force-recreate caddy`.
+
 ### LAN names and HTTPS
 
-The `.local` names use the host's existing Avahi daemon and are optional; the
-localhost URLs continue to work without them. On Linux with systemd, install
-the following host services from the repository root. They require a working
-Avahi daemon, `/usr/bin/python3` with D-Bus and GObject bindings, `iproute2`,
-and free TCP ports 80 and 443. The socket proxies let rootless Docker use those
-ports without lowering the system-wide privileged-port threshold.
+For other devices, use `https://radiopaedia.local:8443` and
+`https://orthanc.local:8443/ui/app/`. On a Linux host with host networking,
+Compose starts an mDNS publisher automatically; no host installation or
+static address is required. Check `docker compose logs mdns` for
+`Avahi aliases established`. The publisher selects the interface with the
+lowest-metric default IPv4 route and refreshes the aliases when the address
+changes.
+
+The publisher uses the host's Avahi daemon when available, otherwise it starts
+its own in the container. It mounts `/run/dbus` to access the host system bus:
+a read-only mount does **not** prevent socket communication. On rootless
+Docker the publisher can access that bus as the Docker user's host identity;
+on rootful Docker it drops to UID 65534. Host D-Bus and Avahi policies still
+apply. The image is built locally when Compose first starts it.
+
+If you installed the earlier host user-service publisher, disable it before
+starting the Compose publisher to avoid duplicate registrations:
 
 ```bash
-mkdir -p "$HOME/.local/share/rp-connect" "$HOME/.config/systemd/user"
-ln -sfn "$(pwd)/scripts/mdns_aliases.py" "$HOME/.local/share/rp-connect/mdns_aliases.py"
-install -m 644 scripts/rp-connect-mdns.service "$HOME/.config/systemd/user/"
-systemctl --user daemon-reload
-systemctl --user enable --now rp-connect-mdns.service
+systemctl --user disable --now rp-connect-mdns.service
+docker compose up -d --build mdns
+```
 
+Docker Desktop and some rootless networking setups do not expose the physical
+LAN's multicast traffic to containers, even in host mode. In those cases the
+`.localhost` URLs still work locally, but LAN `.local` names need separate
+host or network DNS/mDNS configuration. WSL2 LAN access may require mirrored
+networking and firewall configuration. Test discovery from another LAN device;
+a running container alone does not prove that multicast reaches the LAN.
+
+Optionally, on Linux, install the following socket proxies to use port-free
+`https://radiopaedia.local` and `https://orthanc.local`. These require free
+TCP ports 80 and 443 and let rootless Docker use them without lowering the
+system-wide privileged-port threshold:
+
+```bash
 sudo -A install -m 644 scripts/rp-connect-proxy@.service \
   scripts/rp-connect-http.socket scripts/rp-connect-https.socket /etc/systemd/system/
 sudo -A systemctl daemon-reload
 sudo -A systemctl enable --now rp-connect-http.socket rp-connect-https.socket
-docker compose up -d --no-deps --force-recreate caddy
 ```
 
-The user service publishes IPv4 address records on the interface with the
-lowest-metric default IPv4 route and refreshes them when the address changes.
-No static address is needed. It restarts after Avahi or network failures.
-Names must be unique on the LAN. Check
-`systemctl --user status rp-connect-mdns.service` and
-`journalctl --user -u rp-connect-mdns.service`
-if publication fails. The service runs while the user manager is running;
-like rootless Docker, starting it before login requires user lingering to be
-enabled separately. For non-Linux hosts, use their DNS or mDNS configuration
-instead; these host-service instructions do not apply to Docker Desktop.
-These host services remain enabled after `docker compose down`. To stop and
-disable them:
+Names must be unique on the LAN. Check `docker compose logs mdns` for
+collisions, network, or D-Bus errors. If another mDNS responder is already
+using UDP 5353 but is not accessible through host Avahi, the container
+reports an error instead of starting a competing responder. The optional
+socket proxies remain enabled after `docker compose down`. To stop and disable
+them:
 
 ```bash
-systemctl --user disable --now rp-connect-mdns.service
 sudo -A systemctl disable --now rp-connect-http.socket rp-connect-https.socket
 sudo -A systemctl stop rp-connect-proxy@8080.service rp-connect-proxy@8443.service
 ```
 
 Clients must support `.local` mDNS on the same network, and the firewall must
-allow UDP 5353 and TCP 80/443 from the intended clients. Caddy issues local
-certificates, not publicly trusted ones. Copy its **root certificate** (not its
+allow UDP 5353 and TCP 8443 (plus 80/443 if using socket proxies) from the
+intended clients. Caddy issues local certificates, not publicly trusted ones.
+Copy its **root certificate** (not its
 private key) and install it as a trusted CA on each client using that
 platform's instructions:
 

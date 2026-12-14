@@ -1,0 +1,7 @@
+*
+!scripts/
+scripts/*
+!scripts/mdns_aliases.py
+!scripts/mdns_bus_proxy.py
+!scripts/mdns-container.conf
+!scripts/mdns-container.Dockerfile
