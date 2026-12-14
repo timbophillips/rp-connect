@@ -86,17 +86,21 @@ host or network DNS/mDNS configuration. WSL2 LAN access may require mirrored
 networking and firewall configuration. Test discovery from another LAN device;
 a running container alone does not prove that multicast reaches the LAN.
 
-Optionally, on Linux, install the following socket proxies to use port-free
-`https://radiopaedia.local` and `https://orthanc.local`. These require free
-TCP ports 80 and 443 and let rootless Docker use them without lowering the
-system-wide privileged-port threshold:
+### Optional: URLs without port numbers
+
+On a Linux host running systemd, run this once from the repository directory:
 
 ```bash
-sudo -A install -m 644 scripts/rp-connect-proxy@.service \
-  scripts/rp-connect-http.socket scripts/rp-connect-https.socket /etc/systemd/system/
-sudo -A systemctl daemon-reload
-sudo -A systemctl enable --now rp-connect-http.socket rp-connect-https.socket
+sudo sh scripts/enable-portless-urls.sh
 ```
+
+The script installs and enables the socket proxies for
+`https://radiopaedia.local` and `https://orthanc.local`. It requires free TCP
+ports 80 and 443 and `/usr/lib/systemd/systemd-socket-proxyd`. It works with
+rootless Docker without lowering the system-wide privileged-port threshold.
+Existing unit files that differ from the repository are not overwritten.
+Compose and LAN name discovery must still be running; clients must trust
+Caddy's CA as described below.
 
 Names must be unique on the LAN. Check `docker compose logs mdns` for
 collisions, network, or D-Bus errors. If another mDNS responder is already

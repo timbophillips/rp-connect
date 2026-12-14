@@ -106,6 +106,7 @@ services:
       ORTHANC__AUTHENTICATION_ENABLED: "false"
       ORTHANC__REMOTE_ACCESS_ALLOWED: "true"
       DICOM_WEB_PLUGIN_ENABLED: "true"
+      ORTHANC__DICOM_SCU_TIMEOUT: 120
       ORTHANC__DICOM_ALWAYS_ALLOW_ECHO: "true"
       ORTHANC__DICOM_ALWAYS_ALLOW_STORE: "true"
       ORTHANC__DICOM_ALWAYS_ALLOW_FIND: "true"
@@ -116,27 +117,24 @@ services:
       ORTHANC__DICOM_MODALITIES_IN_DATABASE: "false"
       ORTHANC__DICOM_MODALITIES: |
         {
-          "RCONNECT_SCP": ["RCONNECT_SCP", "localhost", 4104],
-          "RADIANT": ["RADIANT", "192.168.68.65", 11112],
-          "Weasis": ["weasis", "192.168.68.65", 11113],
-          "refurb": ["ORTHANC", "192.168.68.77", 4242]
+          "RCONNECT_SCP": ["RCONNECT_SCP", "localhost", 4104]
         }      
       # --- Compression & Retroactive Re-encoding ---
       ORTHANC__INGEST_TRANSCODING: "1.2.840.10008.1.2.1"
       ORTHANC__INGEST_TRANSCODING_OF_UNCOMPRESSED: "false"
       ORTHANC__INGEST_TRANSCODING_OF_COMPRESSED: "true"
       ORTHANC__STORAGE_COMPRESSION: "true"
-      HOUSEKEEPER_PLUGIN_ENABLED: "false"
-      ORTHANC__HOUSEKEEPER: |
-        {
-          "Enable": true,
-          "Force": true,
-          "ThrottleDelay": 0,
-          "Triggers": {
-            "StorageCompressionChange": true,
-            "IngestTranscodingChange": true
-          }
-        }
+      # HOUSEKEEPER_PLUGIN_ENABLED: "true"
+      # ORTHANC__HOUSEKEEPER: |
+      #   {
+      #     "Enable": true,
+      #     "Force": false,
+      #     "ThrottleDelay": 1,
+      #     "Triggers": {
+      #       "StorageCompressionChange": true,
+      #       "IngestTranscodingChange": true
+      #     }
+      #   }
 
   caddy:
     image: caddy:latest
