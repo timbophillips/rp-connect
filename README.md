@@ -354,6 +354,14 @@ curl -X POST http://localhost:8042/instances/<id>/export -d '/export/my-file.dcm
 
 Files appear in **`data/orthanc-export/`** on the host. Paths outside `/export` will fail, because the container is read-only.
 
+### 🤖 Exporting images for an AI agent
+
+[`scripts/dicom-export/`](scripts/dicom-export/README.md) exports patients, studies or series from Orthanc as anonymised, windowed PNGs laid out for an AI agent. Run it with no targets to browse and pick in a terminal UI:
+
+```bash
+uv run scripts/dicom-export/export-png-from-dicom-server.py -o ai-export
+```
+
 ---
 
 ## 💾 Where your data lives
@@ -411,3 +419,4 @@ docker compose start
 | Studies are requested but never arrive in Radiopaedia Connect | The **DICOM SCP AE Title** must be exactly `RCONNECT_SCP`, matching Orthanc's modality entry. Check **Settings → Logs**. |
 | Orthanc fails to start | Check `docker compose logs orthanc-init` and `docker logs orthanc`. Make sure `data/orthanc-hostid` is a **file**, not a folder. |
 | A `timiv` (or other local) modality is missing | Check that `orthanc.d/` exists, holds valid JSON and is mounted. Then recreate Orthanc. |
+| Some images in a series are blank or missing, even after re-sending | The uploader sent header-only files (no Pixel Data) before the complete ones. `orthanc/lua/reject-images-without-pixels.lua` now refuses these, and `OverwriteInstances` lets a re-send replace the broken copies. Run `python3 scripts/orthanc-images-without-pixels.py` to list what's still broken. |

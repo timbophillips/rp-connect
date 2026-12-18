@@ -87,6 +87,7 @@ services:
       - /run/orthanc/plugins:exec   # entrypoint copies enabled plugins here at startup (needs exec to load .so files)
     volumes:
       - ./orthanc.d:/etc/orthanc:ro          # Machine-local Orthanc config (including the timiv modality)
+      - ./orthanc/lua:/etc/orthanc-lua:ro    # Lua scripts listed in ORTHANC__LUA_SCRIPTS
       - ./data/orthanc:/var/lib/orthanc/db   # Orthanc index + DICOM storage
       - ./data/orthanc-export:/export        # Target for REST /export (RestApiWriteToFileSystemEnabled)
       - type: volume
@@ -114,27 +115,30 @@ services:
       ORTHANC__DICOM_ALWAYS_ALLOW_GET: "true"
       ORTHANC__DICOM_CHECK_MODALITY_HOST: "false"
       ORTHANC__REST_API_WRITE_TO_FILE_SYSTEM_ENABLED: "true"
+      # Refuse header-only images so a later complete copy isn't discarded as a duplicate.
+      ORTHANC__LUA_SCRIPTS: '["/etc/orthanc-lua/reject-images-without-pixels.lua"]'
       ORTHANC__DICOM_MODALITIES_IN_DATABASE: "false"
       ORTHANC__DICOM_MODALITIES: |
         {
           "RCONNECT_SCP": ["RCONNECT_SCP", "localhost", 4104]
         }      
       # --- Compression & Retroactive Re-encoding ---
-      ORTHANC__INGEST_TRANSCODING: "1.2.840.10008.1.2.1"
-      ORTHANC__INGEST_TRANSCODING_OF_UNCOMPRESSED: "false"
-      ORTHANC__INGEST_TRANSCODING_OF_COMPRESSED: "true"
       ORTHANC__STORAGE_COMPRESSION: "true"
-      # HOUSEKEEPER_PLUGIN_ENABLED: "true"
-      # ORTHANC__HOUSEKEEPER: |
-      #   {
-      #     "Enable": true,
-      #     "Force": false,
-      #     "ThrottleDelay": 1,
-      #     "Triggers": {
-      #       "StorageCompressionChange": true,
-      #       "IngestTranscodingChange": true
-      #     }
-      #   }
+      ORTHANC__OVERWRITE_INSTANCES: "true"
+      HOUSEKEEPER_PLUGIN_ENABLED: "true"
+      ORTHANC__HOUSEKEEPER: |
+        {
+          "Enable": true,
+          "Force": false,
+          "ThrottleDelay": 1,
+          "Triggers": {
+            "StorageCompressionChange": true,
+            "IngestTranscodingChange": false,
+            "MainDicomTagsChange": true,
+            "UnnecessaryDicomAsJsonFiles": false,
+            "DicomWebCacheChange": true
+          }
+        }
 
   caddy:
     image: caddy:latest
